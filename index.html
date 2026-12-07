@@ -1,0 +1,702 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>タイマー統合</title>
+    <style>
+        body { font-family: sans-serif; display: flex; justify-content: center; margin: 0; background-color: #f0f2f5; flex-direction: column; min-height: 100vh; color: #333; transition: background-color 0.3s, color 0.3s; }
+        .container { text-align: center; background: white; padding: 1.5rem; border-radius: 15px; box-shadow: 0 4px 6px rgba(0,0,0,0.1); max-width: 400px; width: 90%; margin: 1rem auto; transition: background-color 0.3s, box-shadow 0.3s; }
+        .count-display { font-size: 4rem; font-weight: bold; color: #007bff; margin: 1rem 0; }
+        .controls { margin-top: 1.5rem; }
+        input[type="number"] { width: 60px; padding: 5px; font-size: 1rem; background-color: #f8f8f8; border: 1px solid #ddd; border-radius: 5px; color: #333; }
+        .wide-input { width: 80px !important; }
+        button { padding: 10px 20px; font-size: 1.1rem; cursor: pointer; border: none; border-radius: 5px; transition: 0.2s; margin: 5px; }
+        .start { background-color: #28a745; color: white; }
+        .start:hover { background-color: #218838; }
+        .stop { background-color: #dc3545; color: white; }
+        .stop:hover { background-color: #c82333; }
+        .reset { background-color: #ffc107; color: white; }
+        .reset:hover { background-color: #e0a800; }
+        .delay-stop { background-color: #fd7e14; color: white; }
+        .delay-stop:hover { background-color: #e06d10; }
+        .delay-start { background-color: #17a2b8; color: white; }
+        .delay-start:hover { background-color: #138496; }
+        .transfer-btn { background-color: #6f42c1; color: white; font-size: 0.9rem; padding: 6px 12px; margin-top: 10px; }
+        .transfer-btn:hover { background-color: #59359a; }
+        .calc-btn { background-color: #20c997; color: white; font-size: 0.85rem; padding: 5px 10px; margin-top: 5px; }
+        .calc-btn:hover { background-color: #17a57a; }
+        .setting { margin: 10px 0; text-align: left; font-size: 0.9rem; }
+        .setting label { display: inline-block; width: 110px; font-weight: bold; }
+        .calc-setting { background: rgba(0, 123, 255, 0.05); padding: 8px; border-radius: 8px; margin: 8px 0; border: 1px solid rgba(0, 123, 255, 0.1); }
+        .section { margin-top: 2rem; padding-top: 1.5rem; border-top: 1px solid #eee; }
+        .stopwatch-display { font-size: 4rem; font-weight: bold; color: #6c757d; margin: 1rem 0; }
+        #lapTimesList { list-style: none; padding: 0; margin-top: 1rem; max-height: 150px; overflow-y: auto; border: 1px solid #eee; border-radius: 5px; text-align: left; color: #555; }
+        #lapTimesList li { padding: 5px 10px; border-bottom: 1px solid #eee; font-size: 0.9rem; color: #555; }
+        #lapTimesList li:last-child { border-bottom: none; }
+
+        .countdown-display { font-size: 3rem; font-weight: bold; font-family: monospace; color: #000; margin-bottom: 20px; }
+        .countdown-phase-label { font-size: 0.9rem; color: #000; margin-bottom: 5px; height: 1.2rem; }
+
+        body.night-mode { background-color: #1a1a1a; color: #e0e0e0; }
+        body.night-mode .container { background: #2a2a2a; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+        body.night-mode .count-display { color: #90caf9; }
+        body.night-mode .countdown-display,
+        body.night-mode .stopwatch-display { color: #e0e0e0; }
+        body.night-mode .countdown-phase-label,
+        body.night-mode #lapTimesList,
+        body.night-mode #lapTimesList li { color: #b0b0b0; }
+        body.night-mode .section,
+        body.night-mode #lapTimesList,
+        body.night-mode #lapTimesList li,
+        body.night-mode .calc-setting { border-color: #444; }
+        body.night-mode input[type="number"] { background-color: #3a3a3a; border-color: #555; color: #e0e0e0; }
+        body.night-mode .calc-setting { background: rgba(255, 255, 255, 0.05); }
+        body.night-mode .toggle-mode-btn { background-color: #555; color: #e0e0e0; }
+        body.night-mode .toggle-mode-btn:hover { background-color: #777; }
+    </style>
+</head>
+<body class="night-mode">
+<div class="container">
+    <h2>1000カウント・メトロノーム</h2>
+
+    <div class="setting calc-setting">
+        <div style="margin-bottom: 5px; text-align: center;">
+            <label style="width: auto; margin-right: 5px;">A:</label>
+            <input type="number" id="metroCalcA" class="wide-input" placeholder="5-6桁">
+            <label style="width: auto; margin-left: 5px; margin-right: 5px;">B:</label>
+            <input type="number" id="metroCalcB" style="width: 50px;" placeholder="秒数">
+        </div>
+        <div style="text-align: center;">
+            <button class="calc-btn" onclick="calculateAndApplyMetronomeTarget()">計算してTargetに適用</button>
+        </div>
+    </div>
+
+    <div>
+        <label for="targetCount" style="color: #007bff; font-weight: bold;">Target:</label>
+        <input type="number" id="targetCount" value="1000" min="1">
+    </div>
+    <div id="display" class="count-display">0</div>
+    <div>
+        <label style="color: #ff0000; font-weight: bold;">BPM: </label>
+        <input type="number" id="bpm" value="100" min="40" max="300">
+    </div>
+    <div class="controls">
+        <button id="startMetronomeBtn" class="start" onclick="toggleMetronome()">スタート</button>
+        <button id="stopMetronomeBtn" class="stop" onclick="toggleMetronome()" style="display: none;">ストップ</button>
+        <button id="resetMetronomeBtn" class="reset" onclick="resetMetronome()">リセット</button>
+    </div>
+
+    <div class="section">
+        <h3 style="font-size: 1.8rem; color: #007bff; margin-top: 0;">ストップウォッチ</h3>
+        <div id="stopwatchDisplay" class="stopwatch-display">00:00.000</div>
+        <div class="stopwatch-controls">
+            <button id="startStopwatchBtn" class="start" onclick="startStopwatch()">スタート</button>
+            <button id="delayStartStopwatchBtn" class="delay-start" onclick="startDelayedStopwatchStart()">2.00秒後スタート</button>
+            <button id="stopStopwatchBtn" class="stop" onclick="stopStopwatch()" style="display: none;">ストップ</button>
+            <button id="delayStopStopwatchBtn" class="delay-stop" onclick="startDelayedStopwatchStop()" style="display: none;">2.00秒後停止</button>
+            <button id="lapStopwatchBtn" class="reset" onclick="lapStopwatch()" style="display: none;">ラップ</button>
+            <button id="resetStopwatchBtn" class="reset" onclick="resetStopwatch()">リセット</button>
+        </div>
+        <div>
+            <button id="transferToCountdownBtn" class="transfer-btn" onclick="transferToCountdownUp()">タイムを切り上げに適用</button>
+        </div>
+        <ul id="lapTimesList"></ul>
+    </div>
+
+    <div class="section">
+        <h3 style="font-size: 1.8rem; color: #007bff; margin-top: 0;">カウントダウンタイマー1</h3>
+        <div id="countdownPhaseLabel" class="countdown-phase-label">待機中</div>
+        <div id="countdownDisplay" class="countdown-display">00 分 30 秒 00</div>
+
+        <div class="setting">
+            <label>待機時間</label>
+            <input type="number" id="countdownMin" value="0"> 分 <input type="number" id="countdownSec" value="30" step="0.001"> 秒
+        </div>
+        <div class="setting calc-setting">
+            <div style="margin-bottom: 5px;">
+                <label style="width: auto; margin-right: 5px;">A:</label>
+                <input type="number" id="calcA" class="wide-input" placeholder="5-6桁">
+                <label style="width: auto; margin-left: 5px; margin-right: 5px;">B:</label>
+                <input type="number" id="calcB" class="wide-input" placeholder="5-6桁">
+                <label style="width: auto; margin-left: 5px; margin-right: 5px;">C:</label>
+                <input type="number" id="calcC" style="width: 45px;" placeholder="1-2桁" value="0">
+            </div>
+            <div style="text-align: center;">
+                <button class="calc-btn" onclick="calculateAndApplyWaitTime()">(A-B-C)/30 を待機時間に適用</button>
+            </div>
+        </div>
+        <div class="setting">
+            <label>開始までの猶予</label>
+            <input type="number" id="countdownDelayMin" value="0"> 分 <input type="number" id="countdownDelaySec" value="3" step="0.001"> 秒
+        </div>
+        <div class="setting">
+            <label>切り上げ</label>
+            <input type="number" id="countdownUpMin" value="0"> 分 <input type="number" id="countdownUpSec" value="0" step="0.001"> 秒
+        </div>
+        <div class="setting" style="text-align: center; margin-top: 15px;">
+            <input type="checkbox" id="countdownLoopEnable"> 無限ループ
+            <input type="checkbox" id="countdownSoundEnable" checked style="margin-left: 15px;"> サウンド有効
+        </div>
+
+        <div class="controls">
+            <button id="startCountdownBtn" class="start">開始</button>
+            <button id="stopCountdownBtn" class="stop">停止</button>
+            <button id="resetCountdownBtn" class="reset">リセット</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <h3 style="font-size: 1.8rem; color: #17a2b8; margin-top: 0;">カウントダウンタイマー2</h3>
+        <div id="cd2PhaseLabel" class="countdown-phase-label">待機中</div>
+        <div id="cd2Display" class="countdown-display">00 分 30 秒 00</div>
+
+        <div class="setting">
+            <label>待機時間</label>
+            <input type="number" id="cd2Min" value="0"> 分 <input type="number" id="cd2Sec" value="30" step="0.001"> 秒
+        </div>
+        <div class="setting">
+            <label>開始までの猶予1</label>
+            <input type="number" id="cd2Delay1Min" value="0"> 分 <input type="number" id="cd2Delay1Sec" value="3" step="0.001"> 秒
+        </div>
+        <div class="setting calc-setting">
+            <div style="margin-bottom: 5px;">
+                <label style="width: auto; margin-right: 5px;">A:</label>
+                <input type="number" id="cd2CalcA" class="wide-input" placeholder="4桁">
+                <label style="width: auto; margin-left: 5px; margin-right: 5px;">B:</label>
+                <input type="number" id="cd2CalcB" style="width: 45px;" placeholder="1-2桁">
+                <label style="width: auto; margin-left: 5px; margin-right: 5px;">C:</label>
+                <input type="number" id="cd2CalcC" style="width: 50px;" placeholder="秒数">
+            </div>
+            <div style="text-align: center;">
+                <button class="calc-btn" onclick="calculateAndApplyCd2Delay1()">((A-B-702.055)/30)-C を猶予1に適用</button>
+            </div>
+        </div>
+        <div class="setting">
+            <label>開始までの猶予2</label>
+            <input type="number" id="cd2Delay2Min" value="0"> 分 <input type="number" id="cd2Delay2Sec" value="3" step="0.001"> 秒
+        </div>
+        <div class="setting" style="text-align: center; margin-top: 15px;">
+            <input type="checkbox" id="cd2LoopEnable"> 無限ループ
+            <input type="checkbox" id="cd2SoundEnable" checked style="margin-left: 15px;"> サウンド有効
+        </div>
+
+        <div class="controls">
+            <button id="startCd2Btn" class="start">開始</button>
+            <button id="stopCd2Btn" class="stop">停止</button>
+            <button id="resetCd2Btn" class="reset">リセット</button>
+        </div>
+    </div>
+
+    <div class="section">
+        <button class="toggle-mode-btn" onclick="toggleNightMode()">モード切り替え</button>
+    </div>
+</div>
+
+<script>
+    let audioCtx = null;
+
+    // 共通ヘルパー
+    function getAudioCtx() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        return audioCtx;
+    }
+
+    function readMinSecMs(minId, secId) {
+        const m = parseInt(document.getElementById(minId).value, 10) || 0;
+        const s = parseFloat(document.getElementById(secId).value) || 0;
+        return (m * 60 + s) * 1000;
+    }
+
+    function writeSecondsToMinSec(totalSeconds, minId, secId) {
+        document.getElementById(minId).value = Math.floor(totalSeconds / 60);
+        document.getElementById(secId).value = parseFloat((totalSeconds % 60).toFixed(3));
+    }
+
+    function formatCountdownText(ms) {
+        const safeMs = Math.max(0, ms);
+        const totalSec = Math.floor(safeMs / 1000);
+        const m = Math.floor(totalSec / 60);
+        const s = totalSec % 60;
+        const cs = Math.floor((safeMs % 1000) / 10);
+        return `${String(m).padStart(2, '0')} 分 ${String(s).padStart(2, '0')} 秒 ${String(cs).padStart(2, '0')}`;
+    }
+
+    function playBeepCountdown(enabled = true) {
+        if (!enabled) return;
+        const ctx = getAudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.frequency.value = 880;
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.3);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.3);
+    }
+
+    function maybeBeepLastTenSeconds(remainingMs, lastBeepedRef, soundEnabled) {
+        const secLeft = Math.floor(remainingMs / 1000);
+        if (secLeft >= 0 && secLeft < 10 && secLeft !== lastBeepedRef.value) {
+            playBeepCountdown(soundEnabled);
+            lastBeepedRef.value = secLeft;
+        }
+    }
+
+    // メトロノーム
+    let count = 0;
+    let metronomeTimer = null;
+
+    function playMetronomeSound() {
+        const ctx = getAudioCtx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        const target = parseInt(document.getElementById('targetCount').value, 10) || 1000;
+        const remaining = target - count;
+        const isLastTen = remaining >= 0 && remaining < 10;
+
+        osc.type = isLastTen ? 'sine' : 'square';
+        osc.frequency.setValueAtTime(isLastTen ? 880 : 440, ctx.currentTime);
+        gain.gain.setValueAtTime(0.1, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.1);
+    }
+
+    function toggleMetronome() {
+        const startBtn = document.getElementById('startMetronomeBtn');
+        const stopBtn = document.getElementById('stopMetronomeBtn');
+        const bpm = parseFloat(document.getElementById('bpm').value);
+        const target = parseInt(document.getElementById('targetCount').value, 10);
+
+        if (metronomeTimer) {
+            clearInterval(metronomeTimer);
+            metronomeTimer = null;
+            startBtn.style.display = 'inline-block';
+            stopBtn.style.display = 'none';
+            return;
+        }
+
+        startBtn.style.display = 'none';
+        stopBtn.style.display = 'inline-block';
+
+        metronomeTimer = setInterval(() => {
+            count++;
+            document.getElementById('display').innerText = count;
+            playMetronomeSound();
+
+            if (count >= target) {
+                toggleMetronome();
+                count = 0;
+                document.getElementById('display').innerText = count;
+            }
+        }, 60000 / bpm);
+    }
+
+    function resetMetronome() {
+        if (metronomeTimer) {
+            clearInterval(metronomeTimer);
+            metronomeTimer = null;
+        }
+        count = 0;
+        document.getElementById('display').innerText = count;
+        document.getElementById('startMetronomeBtn').style.display = 'inline-block';
+        document.getElementById('stopMetronomeBtn').style.display = 'none';
+    }
+
+    function calculateAndApplyMetronomeTarget() {
+        const a = parseFloat(document.getElementById('metroCalcA').value) || 0;
+        const b = parseFloat(document.getElementById('metroCalcB').value) || 0;
+        const bpm = parseFloat(document.getElementById('bpm').value) || 100;
+
+        if (bpm <= 0) {
+            alert('BPMの値を正しく入力してください。');
+            return;
+        }
+
+        const targetResult = Math.floor(((a - b * 30) * (702.055 - 1800 / bpm)) / 492881.223025);
+        if (targetResult < 1) {
+            alert('計算結果が1未満になりました。入力値を確認してください。');
+            return;
+        }
+        document.getElementById('targetCount').value = targetResult;
+    }
+
+    // カウントダウンタイマー1
+    let cd1TimerId = null;
+    let cd1StartTime = 0;
+    let cd1Phase = "idle";
+    let cd1TotalMs = 0;
+    let cd1DelayMs = 0;
+    let cd1EarlyFinishMs = 0;
+    const cd1LastBeep = { value: -1 };
+
+    function calculateAndApplyWaitTime() {
+        const a = parseFloat(document.getElementById('calcA').value) || 0;
+        const b = parseFloat(document.getElementById('calcB').value) || 0;
+        const c = parseFloat(document.getElementById('calcC').value) || 0;
+        const totalSeconds = (a - b - c) / 30;
+
+        if (totalSeconds < 0) {
+            alert('計算結果がマイナスになりました。入力値を確認してください。');
+            return;
+        }
+        writeSecondsToMinSec(totalSeconds, 'countdownMin', 'countdownSec');
+        if (cd1Phase === "idle") resetCountdownTimer();
+    }
+
+    function updateCountdownDisplay(ms) {
+        document.getElementById('countdownDisplay').textContent = formatCountdownText(ms);
+    }
+
+    function runCountdown() {
+        const elapsed = Date.now() - cd1StartTime;
+        const label = document.getElementById('countdownPhaseLabel');
+        let remainingMs;
+
+        if (cd1Phase === "delay") {
+            remainingMs = cd1DelayMs - elapsed;
+            label.textContent = "開始までの猶予...";
+        } else if (cd1Phase === "active") {
+            remainingMs = (cd1TotalMs - cd1EarlyFinishMs) - elapsed;
+            label.textContent = "カウント中";
+        } else {
+            return;
+        }
+
+        maybeBeepLastTenSeconds(remainingMs, cd1LastBeep, document.getElementById('countdownSoundEnable').checked);
+        updateCountdownDisplay(remainingMs);
+
+        if (remainingMs <= 0) {
+            if (cd1Phase === "delay") {
+                cd1Phase = "active";
+                cd1StartTime = Date.now();
+                label.textContent = "カウント中";
+                cd1LastBeep.value = -1;
+            } else {
+                playBeepCountdown(document.getElementById('countdownSoundEnable').checked);
+                if (document.getElementById('countdownLoopEnable').checked) {
+                    initAndStartCountdown();
+                } else {
+                    stopCountdownTimer();
+                    updateCountdownDisplay(0);
+                    label.textContent = "終了";
+                }
+            }
+        }
+    }
+
+    function initAndStartCountdown() {
+        cd1TotalMs = readMinSecMs('countdownMin', 'countdownSec');
+        cd1DelayMs = readMinSecMs('countdownDelayMin', 'countdownDelaySec');
+        cd1EarlyFinishMs = readMinSecMs('countdownUpMin', 'countdownUpSec');
+        cd1StartTime = Date.now();
+        cd1LastBeep.value = -1;
+
+        if (cd1DelayMs > 0) {
+            cd1Phase = "delay";
+            document.getElementById('countdownPhaseLabel').textContent = "開始までの猶予...";
+            updateCountdownDisplay(cd1DelayMs);
+        } else {
+            cd1Phase = "active";
+            document.getElementById('countdownPhaseLabel').textContent = "カウント中";
+            updateCountdownDisplay(cd1TotalMs - cd1EarlyFinishMs);
+        }
+
+        if (cd1TimerId) clearInterval(cd1TimerId);
+        cd1TimerId = setInterval(runCountdown, 10);
+    }
+
+    function stopCountdownTimer() {
+        if (cd1TimerId) {
+            clearInterval(cd1TimerId);
+            cd1TimerId = null;
+        }
+        cd1Phase = "idle";
+        cd1LastBeep.value = -1;
+        document.getElementById('countdownPhaseLabel').textContent = "待機中";
+    }
+
+    function resetCountdownTimer() {
+        stopCountdownTimer();
+        updateCountdownDisplay(readMinSecMs('countdownMin', 'countdownSec'));
+        document.getElementById('countdownPhaseLabel').textContent = "待機中";
+    }
+
+    // カウントダウンタイマー2
+    let cd2TimerId = null;
+    let cd2StartTime = 0;
+    let cd2Phase = "idle";
+    let cd2TotalMs = 0;
+    let cd2Delay1Ms = 0;
+    let cd2Delay2Ms = 0;
+    const cd2LastBeep = { value: -1 };
+
+    function calculateAndApplyCd2Delay1() {
+        const a = parseFloat(document.getElementById('cd2CalcA').value) || 0;
+        const b = parseFloat(document.getElementById('cd2CalcB').value) || 0;
+        const c = parseFloat(document.getElementById('cd2CalcC').value) || 0;
+        const delay1Seconds = ((a - b - 702.055) / 30) - c;
+
+        if (delay1Seconds < 0) {
+            alert('計算結果がマイナスになりました。入力値を確認してください。');
+            return;
+        }
+        writeSecondsToMinSec(delay1Seconds, 'cd2Delay1Min', 'cd2Delay1Sec');
+        writeSecondsToMinSec(c, 'cd2Min', 'cd2Sec');
+        if (cd2Phase === "idle") resetCd2Timer();
+    }
+
+    function updateCd2Display(ms) {
+        document.getElementById('cd2Display').textContent = formatCountdownText(ms);
+    }
+
+    function runCd2() {
+        const elapsed = Date.now() - cd2StartTime;
+        const label = document.getElementById('cd2PhaseLabel');
+        let remainingMs;
+
+        if (cd2Phase === "delay2") {
+            remainingMs = cd2Delay2Ms - elapsed;
+            label.textContent = "開始までの猶予2...";
+        } else if (cd2Phase === "delay1") {
+            remainingMs = cd2Delay1Ms - elapsed;
+            label.textContent = "開始までの猶予1...";
+        } else if (cd2Phase === "active") {
+            remainingMs = cd2TotalMs - elapsed;
+            label.textContent = "カウント中";
+        } else {
+            return;
+        }
+
+        maybeBeepLastTenSeconds(remainingMs, cd2LastBeep, document.getElementById('cd2SoundEnable').checked);
+        updateCd2Display(remainingMs);
+
+        if (remainingMs <= 0) {
+            if (cd2Phase === "delay2") {
+                cd2StartTime = Date.now();
+                cd2LastBeep.value = -1;
+                if (cd2Delay1Ms > 0) {
+                    cd2Phase = "delay1";
+                    label.textContent = "開始までの猶予1...";
+                } else {
+                    cd2Phase = "active";
+                    label.textContent = "カウント中";
+                }
+            } else if (cd2Phase === "delay1") {
+                cd2Phase = "active";
+                cd2StartTime = Date.now();
+                label.textContent = "カウント中";
+                cd2LastBeep.value = -1;
+            } else {
+                playBeepCountdown(document.getElementById('cd2SoundEnable').checked);
+                if (document.getElementById('cd2LoopEnable').checked) {
+                    initAndStartCd2();
+                } else {
+                    stopCd2Timer();
+                    updateCd2Display(0);
+                    label.textContent = "終了";
+                }
+            }
+        }
+    }
+
+    function initAndStartCd2() {
+        cd2TotalMs = readMinSecMs('cd2Min', 'cd2Sec');
+        cd2Delay1Ms = readMinSecMs('cd2Delay1Min', 'cd2Delay1Sec');
+        cd2Delay2Ms = readMinSecMs('cd2Delay2Min', 'cd2Delay2Sec');
+        cd2StartTime = Date.now();
+        cd2LastBeep.value = -1;
+
+        if (cd2Delay2Ms > 0) {
+            cd2Phase = "delay2";
+            document.getElementById('cd2PhaseLabel').textContent = "開始までの猶予2...";
+            updateCd2Display(cd2Delay2Ms);
+        } else if (cd2Delay1Ms > 0) {
+            cd2Phase = "delay1";
+            document.getElementById('cd2PhaseLabel').textContent = "開始までの猶予1...";
+            updateCd2Display(cd2Delay1Ms);
+        } else {
+            cd2Phase = "active";
+            document.getElementById('cd2PhaseLabel').textContent = "カウント中";
+            updateCd2Display(cd2TotalMs);
+        }
+
+        if (cd2TimerId) clearInterval(cd2TimerId);
+        cd2TimerId = setInterval(runCd2, 10);
+    }
+
+    function stopCd2Timer() {
+        if (cd2TimerId) {
+            clearInterval(cd2TimerId);
+            cd2TimerId = null;
+        }
+        cd2Phase = "idle";
+        cd2LastBeep.value = -1;
+        document.getElementById('cd2PhaseLabel').textContent = "待機中";
+    }
+
+    function resetCd2Timer() {
+        stopCd2Timer();
+        updateCd2Display(readMinSecMs('cd2Min', 'cd2Sec'));
+        document.getElementById('cd2PhaseLabel').textContent = "待機中";
+    }
+
+    // ストップウォッチ
+    let stopwatchStartTime = 0;
+    let stopwatchElapsedTime = 0;
+    let stopwatchTimer = null;
+    let stopwatchRunning = false;
+    let lapTimes = [];
+    let stopwatchDelayStopTimer = null;
+    let stopwatchDelayStartTimer = null;
+
+    function formatTime(ms) {
+        const totalSeconds = Math.floor(ms / 1000);
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = totalSeconds % 60;
+        const milliseconds = Math.floor(ms % 1000);
+        return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}.${String(milliseconds).padStart(3, '0')}`;
+    }
+
+    function getCurrentStopwatchMs() {
+        return stopwatchRunning
+            ? (Date.now() - stopwatchStartTime + stopwatchElapsedTime)
+            : stopwatchElapsedTime;
+    }
+
+    function updateStopwatchDisplay() {
+        document.getElementById('stopwatchDisplay').innerText = formatTime(getCurrentStopwatchMs());
+    }
+
+    function setStopwatchRunningUI(running) {
+        document.getElementById('startStopwatchBtn').style.display = running ? 'none' : 'inline-block';
+        document.getElementById('delayStartStopwatchBtn').style.display = running ? 'none' : 'inline-block';
+        document.getElementById('stopStopwatchBtn').style.display = running ? 'inline-block' : 'none';
+        document.getElementById('delayStopStopwatchBtn').style.display = running ? 'inline-block' : 'none';
+        document.getElementById('lapStopwatchBtn').style.display = running ? 'inline-block' : 'none';
+    }
+
+    function clearDelayTimersState() {
+        if (stopwatchDelayStopTimer) {
+            clearInterval(stopwatchDelayStopTimer);
+            stopwatchDelayStopTimer = null;
+        }
+        if (stopwatchDelayStartTimer) {
+            clearInterval(stopwatchDelayStartTimer);
+            stopwatchDelayStartTimer = null;
+        }
+        const stopBtn = document.getElementById('delayStopStopwatchBtn');
+        stopBtn.innerText = '2.00秒後停止';
+        stopBtn.disabled = false;
+
+        const startBtn = document.getElementById('delayStartStopwatchBtn');
+        startBtn.innerText = '2.00秒後スタート';
+        startBtn.disabled = false;
+    }
+
+    function startStopwatch() {
+        if (stopwatchRunning) return;
+        clearDelayTimersState();
+        stopwatchStartTime = Date.now();
+        stopwatchTimer = setInterval(updateStopwatchDisplay, 10);
+        stopwatchRunning = true;
+        setStopwatchRunningUI(true);
+    }
+
+    function startDelayedStopwatchStart() {
+        if (stopwatchRunning || stopwatchDelayStartTimer) return;
+        const delayBtn = document.getElementById('delayStartStopwatchBtn');
+        const startTime = Date.now();
+        delayBtn.disabled = true;
+
+        stopwatchDelayStartTimer = setInterval(() => {
+            const remaining = Math.max(0, 2000 - (Date.now() - startTime));
+            if (remaining > 0) {
+                delayBtn.innerText = `${(remaining / 1000).toFixed(2)}s後スタート`;
+            } else {
+                clearDelayTimersState();
+                startStopwatch();
+            }
+        }, 10);
+    }
+
+    function stopStopwatch() {
+        if (!stopwatchRunning) return;
+        clearDelayTimersState();
+        clearInterval(stopwatchTimer);
+        stopwatchElapsedTime += Date.now() - stopwatchStartTime;
+        stopwatchRunning = false;
+        setStopwatchRunningUI(false);
+    }
+
+    function startDelayedStopwatchStop() {
+        if (!stopwatchRunning || stopwatchDelayStopTimer) return;
+        const delayBtn = document.getElementById('delayStopStopwatchBtn');
+        const startTime = Date.now();
+        delayBtn.disabled = true;
+
+        stopwatchDelayStopTimer = setInterval(() => {
+            const remaining = Math.max(0, 2000 - (Date.now() - startTime));
+            if (remaining > 0) {
+                delayBtn.innerText = `${(remaining / 1000).toFixed(2)}s後停止`;
+            } else {
+                clearDelayTimersState();
+                stopStopwatch();
+            }
+        }, 10);
+    }
+
+    function lapStopwatch() {
+        if (!stopwatchRunning) return;
+        const currentTotalElapsedTime = getCurrentStopwatchMs();
+        const lastLapTime = lapTimes.length > 0 ? lapTimes[lapTimes.length - 1].totalElapsedTime : 0;
+        const lapDuration = currentTotalElapsedTime - lastLapTime;
+
+        lapTimes.push({ totalElapsedTime: currentTotalElapsedTime, duration: lapDuration });
+        const li = document.createElement('li');
+        li.textContent = `Lap ${lapTimes.length}: ${formatTime(currentTotalElapsedTime)} (Lap: ${formatTime(lapDuration)})`;
+        document.getElementById('lapTimesList').prepend(li);
+    }
+
+    function resetStopwatch() {
+        clearDelayTimersState();
+        clearInterval(stopwatchTimer);
+        stopwatchStartTime = 0;
+        stopwatchElapsedTime = 0;
+        stopwatchRunning = false;
+        lapTimes = [];
+        document.getElementById('stopwatchDisplay').innerText = '00:00.000';
+        document.getElementById('lapTimesList').innerHTML = '';
+        setStopwatchRunningUI(false);
+    }
+
+    function transferToCountdownUp() {
+        const targetMs = lapTimes.length > 0
+            ? lapTimes[lapTimes.length - 1].duration
+            : getCurrentStopwatchMs();
+        writeSecondsToMinSec(targetMs / 1000, 'countdownUpMin', 'countdownUpSec');
+    }
+
+    function toggleNightMode() {
+        document.body.classList.toggle('night-mode');
+    }
+
+    document.getElementById('startCountdownBtn').addEventListener('click', initAndStartCountdown);
+    document.getElementById('stopCountdownBtn').addEventListener('click', stopCountdownTimer);
+    document.getElementById('resetCountdownBtn').addEventListener('click', resetCountdownTimer);
+
+    document.getElementById('startCd2Btn').addEventListener('click', initAndStartCd2);
+    document.getElementById('stopCd2Btn').addEventListener('click', stopCd2Timer);
+    document.getElementById('resetCd2Btn').addEventListener('click', resetCd2Timer);
+
+    window.onload = function() {
+        resetMetronome();
+        resetCountdownTimer();
+        resetCd2Timer();
+    };
+</script>
+</body>
+</html>
